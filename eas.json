@@ -9,6 +9,9 @@
       "environment": "preview",
       "ios": {
         "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://pink-perspective-api.onrender.com"
       }
     },
     "preview-simulator": {
@@ -19,7 +22,10 @@
     },
     "production": {
       "environment": "production",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://pink-perspective-api.onrender.com"
+      }
     }
   },
   "submit": {

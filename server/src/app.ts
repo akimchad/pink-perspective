@@ -110,7 +110,17 @@ export function createApp(deps: AppDeps) {
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: { code: err.code, message: err.message } }, err.status as 400);
     if (err instanceof AllProvidersFailedError) {
-      return c.json({ error: { code: 'ai_unavailable', message: 'The AI providers are unreachable right now. Please try again.', attempts: err.attempts } }, 502);
+      // Full provider errors go to the server log only; clients get provider + status code, never
+      // the upstream message (it can echo a masked key or account details).
+      console.error('[llm] all providers failed:', err.message);
+      const attempts = err.attempts.map((a) => ({ provider: a.provider, status: Number(/^\s*(\d{3})/.exec(a.error ?? '')?.[1]) || undefined }));
+      return c.json({ error: { code: 'ai_unavailable', message: 'The AI providers are unreachable right now. Please try again.', attempts } }, 502);
+    }
+    // Upstream API errors (e.g. OpenAI voice endpoints) carry a numeric status.
+    const upstream = (err as { status?: unknown }).status;
+    if (typeof upstream === 'number') {
+      console.error('[upstream]', upstream, err.message);
+      return c.json({ error: { code: 'upstream_unavailable', message: 'An AI service is unavailable right now. Please try again.', status: upstream } }, 502);
     }
     console.error('[server] unhandled', err);
     return c.json({ error: { code: 'internal', message: 'Something went wrong on the server.' } }, 500);

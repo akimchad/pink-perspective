@@ -94,6 +94,20 @@ describe('POST /api/debate/turn', () => {
     expect(r2.json.error.code).toBe('ai_unavailable');
   });
 
+  it('never echoes upstream error text (e.g. a masked key) to the client', async () => {
+    const leaky = () => {
+      throw Object.assign(new Error('401 Incorrect API key provided: sk-proj-ab******yz'), { status: 401 });
+    };
+    const app = makeApp([fakeProvider('openai', leaky), fakeProvider('trustedrouter', leaky)]);
+    const r = await post(app, '/api/debate/turn', { ...baseTurn, messages: conversation });
+    expect(r.status).toBe(502);
+    expect(JSON.stringify(r.json)).not.toContain('sk-proj');
+    expect(r.json.error.attempts).toEqual([
+      { provider: 'openai', status: 401 },
+      { provider: 'trustedrouter', status: 401 },
+    ]);
+  });
+
   it('marks the closing turn', async () => {
     const app = makeApp([fakeProvider('openai', (req) => (req.system.includes('CLOSING') ? 'closing' : 'round'))]);
     const msgs = [...conversation, { role: 'opponent' as const, content: 'r' }, { role: 'user' as const, content: 'u2' }];
