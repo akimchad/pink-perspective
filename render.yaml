@@ -1,0 +1,31 @@
+# Render Blueprint: deploys the backend so the iPhone app works without your Mac.
+# Render dashboard → New → Blueprint → pick this repo, then paste the secret keys when asked.
+# Free plan: $0, sleeps after 15 min idle (first request then takes ~1 min; the app shows
+# "Waking up the server…"). Open the app a minute before presenting to warm it up.
+services:
+  - type: web
+    name: pink-perspective-api
+    runtime: node
+    rootDir: server
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: npx tsx src/index.ts
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Secrets: Render asks for these when you create the Blueprint. Never commit them.
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: CONTEXT_API_KEY
+        sync: false
+      - key: TRUSTEDROUTER_API_KEY
+        sync: false
+      - key: PRIMARY_PROVIDER
+        value: openai
+      - key: ALLOW_PROVIDER_FAILOVER
+        value: "true"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"

@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# env files (secrets live in server/.env — never commit)
+.env
+server/.env
+!.env.example
+!server/.env.example

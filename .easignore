@@ -1,0 +1,17 @@
+# EAS Build uploads: same as .gitignore, plus the backend (the phone app never contains server code or secrets)
+node_modules/
+.expo/
+dist/
+web-build/
+/ios
+/android
+.env
+server/
+scripts/
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Full-resolution Runware originals (the app bundles assets/avatars/*.jpg)
+art/

@@ -1,0 +1,35 @@
+{
+  "name": "pink-perspective-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pink Perspective backend: keeps all API keys server-side and brokers OpenAI, TrustedRouter, Context.dev.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "smoke": "tsx scripts/smoke.ts",
+    "avatars": "tsx scripts/generate-avatars.ts",
+    "placeholders": "tsx scripts/placeholder-art.ts",
+    "icon": "tsx scripts/app-icon.ts",
+    "e2e": "tsx scripts/e2e.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "dotenv": "^18.0.10",
+    "hono": "^4.13.23",
+    "openai": "^7.69.0",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
