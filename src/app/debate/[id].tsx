@@ -11,6 +11,7 @@ import { Avatar, GlowBackground, TypingDots } from '@/components/visuals';
 import { useVoice } from '@/hooks/useVoice';
 import { api, ApiError } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
+import { EXTEND_MINUTES, EXTEND_PROMPT_SEC, formatClock, MAX_ROUNDS } from '@/lib/durations';
 import { OPPONENTS } from '@/lib/opponents';
 import type { Message } from '@/lib/types';
 import { providerOpts, useAppStore } from '@/store/useAppStore';
@@ -21,6 +22,7 @@ export default function DebateScreen() {
   const debate = useAppStore((s) => s.debates[id]);
   const addMessage = useAppStore((s) => s.addMessage);
   const setStatus = useAppStore((s) => s.setStatus);
+  const extendDebate = useAppStore((s) => s.extendDebate);
   const inputMode = useAppStore((s) => s.settings.inputMode);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const insets = useSafeAreaInsets();
@@ -31,6 +33,11 @@ export default function DebateScreen() {
   const [draft, setDraft] = useState('');
   const listRef = useRef<FlatList<Message>>(null);
   const inFlight = useRef(false);
+
+  // The clock runs only while it is the user's move (not while the AI is thinking).
+  const lastMsg = debate?.messages.at(-1);
+  const clockRunning = !!debate && debate.status === 'active' && !thinking && lastMsg?.role === 'opponent';
+  const clock = useDebateClock(id, debate?.durationSec, debate?.usedSec ?? 0, clockRunning);
 
   const requestTurn = useCallback(async () => {
     const d = useAppStore.getState().debates[id];
@@ -103,10 +110,26 @@ export default function DebateScreen() {
   const userTurns = debate.messages.filter((m) => m.role === 'user').length;
   const round = Math.min(userTurns + 1, debate.totalRounds);
   const progress = debate.status === 'active' ? userTurns / debate.totalRounds : 1;
+  const timeUp = clock.timed && clock.left <= 0 && debate.status === 'active';
   const yourTurn = debate.status === 'active' && !thinking && last?.role === 'opponent';
+  const canExtend = debate.totalRounds < MAX_ROUNDS;
+  const showExtendHint = clock.timed && !timeUp && clock.left <= EXTEND_PROMPT_SEC && yourTurn && canExtend;
+  const extend = () => {
+    haptic.success();
+    extendDebate(id, EXTEND_MINUTES * 60, 1);
+  };
+  const finishNow = () => {
+    if (userTurns === 0) {
+      Alert.alert('Make an argument first', 'You need at least one turn to be scored. Extend the clock to keep going.');
+      return;
+    }
+    setStatus(id, 'closing');
+    router.replace({ pathname: '/results/[id]', params: { id } });
+  };
 
   const send = (text: string, viaVoice = false) => {
-    if (!text.trim() || !yourTurn) return;
+    // A recording that was running when the clock hit 0 may still be sent.
+    if (!text.trim() || !yourTurn || (timeUp && !viaVoice)) return;
     voice.stopPlayback();
     addMessage(id, { role: 'user', content: text.trim(), viaVoice });
     setDraft('');
@@ -156,7 +179,8 @@ export default function DebateScreen() {
   const replay = lastOpponent
     ? () => voice.speak(lastOpponent.id, lastOpponent.content, debate.opponentId).catch((e) => Alert.alert('Voice unavailable', e instanceof ApiError ? e.message : 'Could not play audio.'))
     : undefined;
-  const subtitle = thinking
+  const clockText = clock.timed && debate.status === 'active' ? `${formatClock(clock.left)} left · ` : '';
+  const subtitleBase = thinking
     ? debate.evidenceMode
       ? 'Researching…'
       : 'Thinking…'
@@ -167,6 +191,7 @@ export default function DebateScreen() {
           ? 'Let’s hear your take…'
           : `Round ${round} of ${debate.totalRounds} · your move`
         : `Round ${round} of ${debate.totalRounds}`;
+  const subtitle = thinking ? subtitleBase : clockText + subtitleBase;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -183,7 +208,7 @@ export default function DebateScreen() {
               <AppText style={styles.oppName} numberOfLines={1}>
                 {o.short}
               </AppText>
-              <AppText variant="small" color={colors.textDim} numberOfLines={1}>
+              <AppText variant="small" color={clock.timed && clock.left <= EXTEND_PROMPT_SEC && debate.status === 'active' ? colors.pink : colors.textDim} numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
                 {subtitle}
               </AppText>
             </View>
@@ -264,10 +289,38 @@ export default function DebateScreen() {
 
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
           {debate.status !== 'active' ? (
-            <Animated.View entering={FadeInUp} style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
+            <Animated.View entering={FadeInUp} style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.xs }}>
               <Button label="See your verdict" icon="trophy" onPress={() => router.replace({ pathname: '/results/[id]', params: { id } })} disabled={thinking} />
+              {canExtend && !thinking && <Button label={`Keep going · +${EXTEND_MINUTES} min`} icon="add-circle-outline" variant="secondary" size="md" onPress={extend} />}
+            </Animated.View>
+          ) : timeUp && !voice.isRecording && !voice.transcribing ? (
+            <Animated.View entering={FadeInUp} style={styles.timeUp}>
+              <View style={{ alignItems: 'center', gap: 2 }}>
+                <AppText variant="h3">Time’s up!</AppText>
+                <AppText variant="small" color={colors.textDim}>
+                  {canExtend ? 'Getting good? Add more time, or get your score now.' : 'Great debate. Let’s see your score.'}
+                </AppText>
+              </View>
+              <View style={{ flexDirection: 'row', gap: space.xs }}>
+                {canExtend && <Button label={`+${EXTEND_MINUTES} min`} icon="add-circle-outline" variant="secondary" size="md" style={{ flex: 1 }} onPress={extend} />}
+                <Button label="Get my score" icon="trophy" size="md" style={{ flex: 1 }} onPress={finishNow} />
+              </View>
             </Animated.View>
           ) : (
+            <>
+            {showExtendHint && (
+              <Animated.View entering={FadeInUp} style={styles.extendHint}>
+                <Ionicons name="timer-outline" size={18} color={colors.pink} />
+                <AppText variant="small" style={{ flex: 1, fontFamily: fonts.bodyMedium }}>
+                  Getting interesting? {formatClock(clock.left)} left
+                </AppText>
+                <Tappable onPress={extend} accessibilityLabel={`Extend by ${EXTEND_MINUTES} minutes`} style={styles.extendBtn} hitSlop={6}>
+                  <AppText variant="small" color={colors.onPink} style={{ fontFamily: fonts.bodySemi }}>
+                    +{EXTEND_MINUTES} min
+                  </AppText>
+                </Tappable>
+              </Animated.View>
+            )}
             <Composer
               disabled={!yourTurn}
               keyboardMode={inputMode === 'keyboard'}
@@ -284,11 +337,33 @@ export default function DebateScreen() {
               draft={draft}
               setDraft={setDraft}
             />
+            </>
           )}
         </View>
       </KeyboardAvoidingView>
     </View>
   );
+}
+
+/** Counts down a timed debate while `running`; saves the used time so it survives leaving the screen. */
+function useDebateClock(id: string, durationSec: number | undefined, initialUsed: number, running: boolean) {
+  const setUsedTime = useAppStore((s) => s.setUsedTime);
+  const [used, setUsed] = useState(initialUsed);
+  const usedRef = useRef(initialUsed);
+  useEffect(() => {
+    if (!durationSec || !running) return;
+    const t = setInterval(() => {
+      if (usedRef.current >= durationSec) return;
+      usedRef.current += 1;
+      setUsed(usedRef.current);
+      if (usedRef.current % 5 === 0 || usedRef.current >= durationSec) setUsedTime(id, usedRef.current);
+    }, 1000);
+    return () => {
+      clearInterval(t);
+      setUsedTime(id, usedRef.current);
+    };
+  }, [id, durationSec, running, setUsedTime]);
+  return durationSec ? { timed: true, left: Math.max(0, durationSec - used) } : { timed: false, left: Number.POSITIVE_INFINITY };
 }
 
 function ProgressBar({ value }: { value: number }) {
@@ -320,5 +395,8 @@ const styles = StyleSheet.create({
   thinkingBubble: { alignSelf: 'flex-start', paddingHorizontal: 18, paddingVertical: 14, borderRadius: radius.lg, borderTopLeftRadius: 6, backgroundColor: 'rgba(40,10,32,0.78)', borderWidth: 1, borderColor: colors.lineStrong },
   error: { flexDirection: 'row', alignItems: 'center', gap: space.xs, padding: space.sm, borderRadius: radius.md, backgroundColor: 'rgba(255,107,154,0.08)', borderWidth: 1, borderColor: 'rgba(255,107,154,0.25)' },
   retry: { backgroundColor: colors.pink, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  timeUp: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md },
+  extendHint: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginHorizontal: space.md, marginTop: space.sm, paddingVertical: 8, paddingLeft: space.sm, paddingRight: 6, borderRadius: radius.pill, backgroundColor: 'rgba(255,77,166,0.12)', borderWidth: 1, borderColor: colors.pinkLine },
+  extendBtn: { backgroundColor: colors.pink, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
   bottom: { backgroundColor: 'rgba(18,6,15,0.9)', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 });

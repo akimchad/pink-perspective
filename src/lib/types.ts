@@ -47,6 +47,10 @@ export interface Debate {
   userSide: Side;
   opponentId: OpponentId;
   totalRounds: number;
+  /** Time budget in seconds (timed debates). Older debates have none. */
+  durationSec?: number;
+  /** Seconds of the budget already used (only counts while it is the user's move). */
+  usedSec?: number;
   evidenceMode: boolean;
   voiceMode: boolean;
   messages: Message[];

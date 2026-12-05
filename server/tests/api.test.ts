@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { LlmRouter } from '../src/llm/router.js';
 import { baseTurn, fakeEvidence, fakeProvider, makeApp, post, SOURCES } from './helpers.js';
 
 const conversation = [
@@ -170,5 +172,40 @@ describe('voice routes', () => {
     const app = makeApp([fakeProvider('openai', () => 'x')]);
     const r = await post(app, '/api/voice/speak', { text: 'hi', opponentId: 'devil' });
     expect(r.status).toBe(503);
+  });
+});
+
+describe('voice transcription upload formats', () => {
+  const received: { name: string; type: string; size: number }[] = [];
+  const voice = {
+    available: () => true,
+    transcribe: async (f: File) => {
+      received.push({ name: f.name, type: f.type, size: f.size });
+      return 'hello judges';
+    },
+    speak: async () => 'id',
+    getAudio: () => undefined,
+  };
+  const app = createApp({ llm: new LlmRouter({ providers: [fakeProvider('openai', () => 'x')], primary: 'openai', allowFailover: true }), evidence: fakeEvidence([]), voice });
+
+  it('accepts base64 JSON (what the iPhone app sends)', async () => {
+    const audio = Buffer.from('fake m4a bytes for the test').toString('base64');
+    const r = await post(app, '/api/voice/transcribe', { audio, filename: 'speech.m4a', mimeType: 'audio/mp4' });
+    expect(r.status).toBe(200);
+    expect(r.json.text).toBe('hello judges');
+    expect(received.at(-1)).toMatchObject({ name: 'speech.m4a', type: 'audio/mp4', size: 27 });
+  });
+
+  it('still accepts multipart uploads', async () => {
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([1, 2, 3])], 'speech.mp3', { type: 'audio/mpeg' }));
+    const res = await app.request('/api/voice/transcribe', { method: 'POST', body: form });
+    expect(res.status).toBe(200);
+    expect(received.at(-1)).toMatchObject({ name: 'speech.mp3', size: 3 });
+  });
+
+  it('rejects an empty or malformed body', async () => {
+    const r = await post(app, '/api/voice/transcribe', { audio: '' });
+    expect(r.status).toBe(400);
   });
 });

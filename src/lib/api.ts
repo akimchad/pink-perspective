@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import Constants from 'expo-constants';
 import type { Health, Message, Meta, OpponentId, ProviderPreference, Score, Side, Source, Topic } from './types';
 
@@ -40,6 +41,7 @@ async function request<T>(path: string, init: RequestInit & { timeoutMs?: number
     res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, signal: controller.signal });
   } catch (err) {
     const aborted = (err as Error).name === 'AbortError';
+    if (__DEV__) console.warn(`[api] ${init.method ?? 'GET'} ${path} failed:`, (err as Error).message);
     throw new ApiError(
       aborted ? 'The server took too long to respond.' : `Can't reach the Pink Perspective server at ${API_BASE_URL}.`,
       aborted ? 'timeout' : 'offline',
@@ -90,11 +92,14 @@ export const api = {
     request<{ score: Score; meta: Meta }>('/api/debate/score', { ...json({ ...body, messages: wire(body.messages) }), timeoutMs: 90_000 }),
 
   transcribe: async (uri: string) => {
-    const form = new FormData();
+    // Sent as base64 inside plain JSON: the same transport every other call uses, which is more
+    // reliable on device than a multipart file upload. A 30 s m4a is only ~0.5 MB.
     const ext = uri.split('.').pop()?.toLowerCase() || 'm4a';
-    // React Native's FormData accepts { uri, name, type } file parts.
-    form.append('file', { uri, name: `speech.${ext}`, type: ext === 'wav' ? 'audio/wav' : 'audio/m4a' } as unknown as Blob);
-    return request<{ text: string }>('/api/voice/transcribe', { method: 'POST', body: form, timeoutMs: 60_000 });
+    const audio = await new File(uri.startsWith('file://') ? uri : `file://${uri}`).base64();
+    return request<{ text: string }>('/api/voice/transcribe', {
+      ...json({ audio, filename: `speech.${ext}`, mimeType: ext === 'wav' ? 'audio/wav' : 'audio/mp4' }),
+      timeoutMs: 60_000,
+    });
   },
 
   speak: async (text: string, opponentId: OpponentId) => {

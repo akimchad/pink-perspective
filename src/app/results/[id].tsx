@@ -99,7 +99,7 @@ export default function ResultsScreen() {
   const tip = s.improvements[0] ?? s.nextDrill;
 
   const rematch = () => {
-    const newId = createDebate({ topic: debate.topic, userSide: debate.userSide, opponentId: debate.opponentId, totalRounds: debate.totalRounds, evidenceMode: debate.evidenceMode, voiceMode: debate.voiceMode });
+    const newId = createDebate({ topic: debate.topic, userSide: debate.userSide, opponentId: debate.opponentId, totalRounds: debate.totalRounds, durationSec: debate.durationSec, usedSec: 0, evidenceMode: debate.evidenceMode, voiceMode: debate.voiceMode });
     router.replace({ pathname: '/debate/[id]', params: { id: newId } });
   };
 

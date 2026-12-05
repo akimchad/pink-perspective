@@ -6,6 +6,7 @@ import { AppText, Button, Card, Chip, Divider, SectionLabel, Tappable, ToggleRow
 import { GlowBackground, LogoMark } from '@/components/visuals';
 import { useHealth } from '@/hooks/useHealth';
 import { API_BASE_URL, api } from '@/lib/api';
+import { DURATIONS } from '@/lib/durations';
 import type { ProviderPreference } from '@/lib/types';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, fonts, radius, space } from '@/theme/tokens';
@@ -152,10 +153,10 @@ export default function SettingsScreen() {
               <ToggleRow icon="mic-outline" title="Voice-first input" subtitle="Start each debate on the big mic" value={settings.inputMode === 'voice'} onValueChange={(v) => update({ inputMode: v ? 'voice' : 'keyboard' })} />
               <View style={styles.roundsRow}>
                 <AppText variant="bodyStrong" style={{ flex: 1 }}>
-                  Default rounds
+                  Default length
                 </AppText>
-                {[2, 3, 5].map((r) => (
-                  <Chip key={r} label={String(r)} selected={settings.rounds === r} onPress={() => update({ rounds: r })} style={{ minWidth: 44, justifyContent: 'center' }} />
+                {DURATIONS.map((d) => (
+                  <Chip key={d.minutes} label={`${d.minutes}m`} selected={settings.minutes === d.minutes} onPress={() => update({ minutes: d.minutes })} style={{ minWidth: 44, justifyContent: 'center' }} />
                 ))}
               </View>
             </Card>

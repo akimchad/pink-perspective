@@ -79,12 +79,14 @@ const push = (role: Message['role'], content: string, extra: Partial<Message> = 
 const turnReq = () => ({ topic, userSide: 'pro', opponentId, totalRounds: ROUNDS, evidenceMode: true, messages: messages.map(({ role, content }) => ({ role, content })) });
 const checkTurn = (r: TurnRes) => {
   assert(r.reply.length > 40, 'reply too short');
+  const words = r.reply.trim().split(/\s+/).length;
+  assert(words <= 60, `reply too long for a phone: ${words} words`);
   assert(r.meta.provider !== 'demo', 'demo reply');
   // Every [n] in the reply must point at a real returned source.
   const cited = [...r.reply.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
   const known = new Set(r.sources.map((s) => s.n));
   assert(cited.every((n) => known.has(n)), `citation without source: ${cited}`);
-  return `${r.reply.length} chars, evidence=${r.evidence.status}, ${r.sources.length} sources${r.sources[0] ? ` (${new URL(r.sources[0].url).hostname})` : ''}, ${r.meta.model}`;
+  return `${r.reply.trim().split(/\s+/).length} words, evidence=${r.evidence.status}, ${r.sources.length} sources${r.sources[0] ? ` (${new URL(r.sources[0].url).hostname})` : ''}, ${r.meta.model}`;
 };
 
 const opening = await step('5', 'Start debate: opponent opens', () => call<TurnRes>('/api/debate/turn', turnReq()), checkTurn);
@@ -124,9 +126,12 @@ const speak = await step('V1', 'Voice: opponent speaks (TTS)', () => call<{ audi
 if (speak) {
   await step('V2', 'Voice: audio served + transcribed', async () => {
     const audio = await fetch(BASE + speak.audioPath).then((r) => r.arrayBuffer());
-    const form = new FormData();
-    form.append('file', new Blob([audio], { type: 'audio/mpeg' }), 'speech.mp3');
-    const res = await fetch(BASE + '/api/voice/transcribe', { method: 'POST', body: form, headers: APP_KEY ? { 'x-app-key': APP_KEY } : {} });
+    // Same format the iPhone app sends: base64 audio inside JSON.
+    const res = await fetch(BASE + '/api/voice/transcribe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(APP_KEY ? { 'x-app-key': APP_KEY } : {}) },
+      body: JSON.stringify({ audio: Buffer.from(audio).toString('base64'), filename: 'speech.mp3', mimeType: 'audio/mpeg' }),
+    });
     assert(res.ok, `${res.status}`);
     return { bytes: audio.byteLength, ...((await res.json()) as { text: string }) };
   }, (r) => `${r.bytes} bytes → "${r.text}"`);

@@ -18,7 +18,7 @@ const base = {
 
 export const TurnRequestSchema = z.object({
   ...base,
-  totalRounds: z.number().int().min(1).max(8).default(3),
+  totalRounds: z.number().int().min(1).max(12).default(3),
   evidenceMode: z.boolean().default(false),
 });
 
@@ -30,6 +30,12 @@ export const TopicsRequestSchema = z.object({
   provider: ProviderPreferenceSchema,
   model: z.string().max(120).optional(),
   refresh: z.boolean().default(false),
+});
+
+export const TranscribeJsonSchema = z.object({
+  audio: z.string().min(16).max(14_000_000), // base64, ≈10 MB of audio
+  filename: z.string().max(60).regex(/^[\w.-]+$/).default('speech.m4a'),
+  mimeType: z.string().max(40).default('audio/mp4'),
 });
 
 export const SpeakRequestSchema = z.object({

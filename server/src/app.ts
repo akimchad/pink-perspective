@@ -21,6 +21,7 @@ import {
   ScoreRequestSchema,
   ScoreResultSchema,
   SpeakRequestSchema,
+  TranscribeJsonSchema,
   TopicsRequestSchema,
   TopicsResultSchema,
   TurnRequestSchema,
@@ -283,9 +284,16 @@ export function createApp(deps: AppDeps) {
   // --- Voice ---
   app.post('/api/voice/transcribe', bodyLimit({ maxSize: 15 * 1024 * 1024 }), async (c) => {
     if (!deps.voice.available()) throw new HttpError(503, 'voice_unavailable', 'Voice needs OPENAI_API_KEY on the server.');
-    const form = await c.req.parseBody();
-    const file = form['file'];
-    if (!(file instanceof File) || file.size === 0) throw new HttpError(400, 'no_audio', 'Send the recording as multipart field "file".');
+    let file: unknown;
+    if ((c.req.header('content-type') ?? '').includes('application/json')) {
+      // Mobile clients send { audio: <base64>, filename, mimeType }.
+      const body = await readJson(c, TranscribeJsonSchema);
+      const bytes = Buffer.from(body.audio, 'base64');
+      file = new File([bytes], body.filename, { type: body.mimeType });
+    } else {
+      file = (await c.req.parseBody())['file'];
+    }
+    if (!(file instanceof File) || file.size === 0) throw new HttpError(400, 'no_audio', 'Send the recording as JSON { audio: base64 } or multipart field "file".');
     const text = await deps.voice.transcribe(file);
     return c.json({ text });
   });

@@ -14,6 +14,8 @@ interface Settings {
   haptics: boolean;
   evidenceDefault: boolean;
   rounds: number;
+  /** Default debate length in minutes (2, 5, 10 or 30). */
+  minutes: number;
   profileName: string;
   inputMode: 'voice' | 'keyboard';
 }
@@ -26,6 +28,9 @@ interface AppState {
   createDebate: (d: Omit<Debate, 'id' | 'messages' | 'status' | 'createdAt' | 'updatedAt'>) => string;
   addMessage: (debateId: string, m: Omit<Message, 'id' | 'createdAt'>) => void;
   setStatus: (debateId: string, status: Debate['status']) => void;
+  /** Adds time and rounds; reopens a debate that was closing. */
+  extendDebate: (debateId: string, extraSec: number, extraRounds: number) => void;
+  setUsedTime: (debateId: string, usedSec: number) => void;
   setScore: (debateId: string, score: Score, meta: { provider: string; model: string }) => void;
   deleteDebate: (debateId: string) => void;
   clearAll: () => void;
@@ -41,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   evidenceDefault: true,
   rounds: 3,
+  minutes: 5,
   profileName: 'Debater',
   inputMode: 'voice',
 };
@@ -69,6 +75,22 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const d = s.debates[debateId];
           return d ? { debates: { ...s.debates, [debateId]: { ...d, status, updatedAt: Date.now() } } } : s;
+        }),
+      extendDebate: (debateId, extraSec, extraRounds) =>
+        set((s) => {
+          const d = s.debates[debateId];
+          if (!d || d.status === 'finished') return s;
+          return {
+            debates: {
+              ...s.debates,
+              [debateId]: { ...d, durationSec: (d.durationSec ?? 0) + extraSec, totalRounds: Math.min(12, d.totalRounds + extraRounds), status: 'active', updatedAt: Date.now() },
+            },
+          };
+        }),
+      setUsedTime: (debateId, usedSec) =>
+        set((s) => {
+          const d = s.debates[debateId];
+          return d ? { debates: { ...s.debates, [debateId]: { ...d, usedSec } } } : s;
         }),
       setScore: (debateId, score, meta) =>
         set((s) => {

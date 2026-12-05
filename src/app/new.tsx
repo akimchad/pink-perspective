@@ -12,17 +12,17 @@ import { colors, glow, radius, space } from '@/theme/tokens';
 
 /** Step 1: choose a category (or let fate decide). */
 export default function CategoryScreen() {
-  const { rounds } = useLocalSearchParams<{ rounds?: string }>();
+  const { minutes } = useLocalSearchParams<{ minutes?: string }>();
   const insets = useSafeAreaInsets();
 
-  const go = (category: string) => router.push({ pathname: '/setup', params: { category, rounds: rounds ?? '' } });
+  const go = (category: string) => router.push({ pathname: '/setup', params: { category, minutes: minutes ?? '' } });
 
   // Randomness lives in the tap handler (never during render).
   const surprise = () => {
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]!;
     router.push({
       pathname: '/setup',
-      params: { category: pick(CATEGORIES).id, rounds: rounds ?? '', surprise: '1', side: pick(['pro', 'con'] as const), opponent: pick(OPPONENT_LIST).id },
+      params: { category: pick(CATEGORIES).id, minutes: minutes ?? '', surprise: '1', side: pick(['pro', 'con'] as const), opponent: pick(OPPONENT_LIST).id },
     });
   };
 

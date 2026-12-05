@@ -5,6 +5,8 @@ export interface OpponentMeta {
   name: string;
   short: string;
   tagline: string;
+  /** One plain sentence: how this opponent argues and how it differs from the others. */
+  description: string;
   traits: string[];
   difficulty: 1 | 2 | 3;
   accent: string;
@@ -19,6 +21,7 @@ export const OPPONENTS: Record<OpponentId, OpponentMeta> = {
     name: 'The Professor',
     short: 'Professor',
     tagline: 'Rigorous. Socratic. Will find your fallacy.',
+    description: 'Calm and logical: asks careful questions and points out holes in your reasoning. Good for learning.',
     traits: ['Logic', 'Definitions', 'Calm'],
     difficulty: 2,
     accent: '#FFBAFF',
@@ -29,6 +32,7 @@ export const OPPONENTS: Record<OpponentId, OpponentMeta> = {
     name: 'The Challenger',
     short: 'Challenger',
     tagline: 'Fast, relentless rebuttals. No dodging.',
+    description: 'The toughest: hits your weakest point hard with real examples and won’t let you dodge.',
     traits: ['Pressure', 'Examples', 'Speed'],
     difficulty: 3,
     accent: '#8AF3FF',
@@ -39,6 +43,7 @@ export const OPPONENTS: Record<OpponentId, OpponentMeta> = {
     name: "The Devil's Advocate",
     short: "Devil's Advocate",
     tagline: 'Flips every assumption you hold dear.',
+    description: 'Playful and contrary: flips what you take for granted and shows the hidden trade-offs.',
     traits: ['Contrarian', 'Trade-offs', 'Wit'],
     difficulty: 2,
     accent: '#FF8FC7',

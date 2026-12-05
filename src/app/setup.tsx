@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Badge, Button, Card, Chip, SectionLabel, Tappable, ToggleRow } from '@/components/ui';
+import { AppText, Badge, Button, Card, SectionLabel, Tappable, ToggleRow } from '@/components/ui';
 import { Avatar, GlowBackground } from '@/components/visuals';
 import { api, ApiError } from '@/lib/api';
 import { categoryById } from '@/lib/categories';
+import { DURATIONS, durationFor } from '@/lib/durations';
 import { OPPONENT_LIST } from '@/lib/opponents';
 import type { OpponentId, Side, Topic } from '@/lib/types';
 import { providerOpts, useAppStore } from '@/store/useAppStore';
@@ -19,7 +20,7 @@ const topicCache: Record<string, { topics: Topic[]; demo: boolean }> = {};
 
 /** Step 2: pick the motion, your side, your opponent and options. */
 export default function SetupScreen() {
-  const params = useLocalSearchParams<{ category?: string; rounds?: string; surprise?: string; side?: Side; opponent?: OpponentId }>();
+  const params = useLocalSearchParams<{ category?: string; minutes?: string; surprise?: string; side?: Side; opponent?: OpponentId }>();
   const cat = categoryById(params.category);
   const surprise = params.surprise === '1';
   const insets = useSafeAreaInsets();
@@ -38,7 +39,8 @@ export default function SetupScreen() {
   const [opponent, setOpponent] = useState<OpponentId>(params.opponent ?? 'challenger');
   const [evidence, setEvidence] = useState(settings.evidenceDefault);
   const [voice, setVoice] = useState(false);
-  const [rounds, setRounds] = useState(Number(params.rounds) || settings.rounds);
+  const [minutes, setMinutes] = useState(durationFor(params.minutes || settings.minutes).minutes);
+  const duration = durationFor(minutes);
 
   /** Network part: only touches state after the request settles. */
   const fetchTopics = (refresh = false) =>
@@ -74,7 +76,7 @@ export default function SetupScreen() {
   const canStart = motion.length >= 6;
 
   const start = () => {
-    const id = createDebate({ topic: motion, userSide: side, opponentId: opponent, totalRounds: rounds, evidenceMode: evidence, voiceMode: voice });
+    const id = createDebate({ topic: motion, userSide: side, opponentId: opponent, totalRounds: duration.rounds, durationSec: duration.minutes * 60, usedSec: 0, evidenceMode: evidence, voiceMode: voice });
     router.dismissAll();
     router.push({ pathname: '/debate/[id]', params: { id } });
   };
@@ -194,29 +196,50 @@ export default function SetupScreen() {
                 );
               })}
             </View>
-            <AppText variant="small" color={colors.textMuted} style={{ marginTop: space.xs, textAlign: 'center' }}>
-              {OPPONENT_LIST.find((o) => o.id === opponent)?.tagline}
-            </AppText>
+            {(() => {
+              const o = OPPONENT_LIST.find((x) => x.id === opponent);
+              if (!o) return null;
+              return (
+                <View style={{ marginTop: space.xs, alignItems: 'center', gap: 2 }}>
+                  <AppText variant="small" color={colors.pink} style={{ fontFamily: fonts.bodySemi }}>
+                    {o.name} · {['', 'Easy', 'Medium', 'Hard'][o.difficulty]}
+                  </AppText>
+                  <AppText variant="small" color={colors.textDim} style={{ textAlign: 'center' }}>
+                    {o.description}
+                  </AppText>
+                </View>
+              );
+            })()}
           </View>
 
           {/* Options */}
           <Card style={{ gap: 4 }}>
             <ToggleRow icon="library-outline" title="Evidence Mode" subtitle="Live web research + cited sources" value={evidence} onValueChange={setEvidence} />
             <ToggleRow icon="volume-high-outline" title="Voice replies" subtitle="Opponent speaks; your speech sends instantly" value={voice} onValueChange={setVoice} />
-            <View style={styles.roundsRow}>
-              <AppText variant="bodyStrong" style={{ flex: 1 }}>
-                Rounds
-              </AppText>
-              {[2, 3, 5].map((r) => (
-                <Chip key={r} label={String(r)} selected={rounds === r} onPress={() => setRounds(r)} style={{ minWidth: 44, justifyContent: 'center' }} />
-              ))}
+            <View style={{ gap: space.xs, paddingTop: space.xs }}>
+              <AppText variant="bodyStrong">Debate length</AppText>
+              <View style={styles.lengthRow}>
+                {DURATIONS.map((d) => {
+                  const sel = d.minutes === minutes;
+                  return (
+                    <Tappable key={d.minutes} hapticStyle="select" onPress={() => setMinutes(d.minutes)} accessibilityLabel={`${d.minutes} minutes, ${d.rounds} rounds`} style={[styles.length, sel && styles.lengthSel]}>
+                      <AppText style={{ fontFamily: fonts.bodySemi, fontSize: 15 }} color={sel ? colors.onPink : colors.text}>
+                        {d.minutes} min
+                      </AppText>
+                      <AppText variant="small" style={{ fontSize: 11 }} color={sel ? colors.onPink : colors.textMuted}>
+                        {d.rounds} rounds
+                      </AppText>
+                    </Tappable>
+                  );
+                })}
+              </View>
             </View>
           </Card>
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
-        <Button label={canStart ? 'Enter the arena' : 'Pick or write a motion'} icon="flash" caps chevron disabled={!canStart} onPress={start} />
+        <Button label={canStart ? `Start ${minutes} min debate` : 'Pick or write a motion'} icon="flash" caps chevron disabled={!canStart} onPress={start} />
       </View>
     </View>
   );
@@ -235,6 +258,8 @@ const styles = StyleSheet.create({
   segmentSel: { backgroundColor: colors.pink },
   opp: { flex: 1, alignItems: 'center', gap: space.xs, paddingVertical: space.md, paddingHorizontal: 4, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   oppSel: { borderColor: colors.pink, backgroundColor: 'rgba(255,77,166,0.14)' },
-  roundsRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingTop: space.xs },
+  lengthRow: { flexDirection: 'row', gap: 6 },
+  length: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  lengthSel: { backgroundColor: colors.pink, borderColor: colors.pink },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.sm, backgroundColor: 'rgba(18,6,15,0.94)', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 });

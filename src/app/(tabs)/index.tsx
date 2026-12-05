@@ -5,10 +5,12 @@ import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText, Badge, Banner, Button, Tappable } from '@/components/ui';
 import { GlowBackground, LogoMark, Wordmark } from '@/components/visuals';
+import { DURATIONS, durationFor } from '@/lib/durations';
 import { useHealth } from '@/hooks/useHealth';
 import { computeProgress } from '@/lib/progress';
 import { useAppStore } from '@/store/useAppStore';
-import { colors, fonts, radius, space } from '@/theme/tokens';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, fonts, glow, gradients, radius, space } from '@/theme/tokens';
 
 export default function HomeScreen() {
   const debates = useAppStore((s) => s.debates);
@@ -66,8 +68,12 @@ export default function HomeScreen() {
           )}
 
           <Animated.View entering={FadeInDown.delay(320).duration(500)} style={{ gap: space.sm }}>
-            <Button label="Quick debate · 2 rounds" icon="flash" caps chevron onPress={() => router.push({ pathname: '/new', params: { rounds: '2' } })} />
-            <Button label="Deep debate · 5 rounds" icon="time-outline" caps chevron variant="secondary" onPress={() => router.push({ pathname: '/new', params: { rounds: '5' } })} />
+            <DurationButton minutes={2} primary />
+            <View style={styles.durationRow}>
+              {DURATIONS.slice(1).map((d) => (
+                <DurationButton key={d.minutes} minutes={d.minutes} />
+              ))}
+            </View>
             {active && (
               <Button
                 label={`Resume: ${active.topic.length > 24 ? active.topic.slice(0, 24) + '…' : active.topic}`}
@@ -96,7 +102,49 @@ export default function HomeScreen() {
   );
 }
 
+/** Debate length button: big gradient pill (2 min) or an outlined tile (5/10/30 min). */
+function DurationButton({ minutes, primary }: { minutes: number; primary?: boolean }) {
+  const d = durationFor(minutes);
+  const go = () => router.push({ pathname: '/new', params: { minutes: String(minutes) } });
+  const label = `${minutes} min debate, ${d.label}, ${d.rounds} rounds`;
+  if (primary) {
+    return (
+      <Tappable onPress={go} accessibilityLabel={label} hapticStyle="press" style={[styles.primary, glow(colors.hot, 18, 0.55)]}>
+        <LinearGradient colors={[...gradients.primary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryFill}>
+          <Ionicons name="flash" size={22} color={colors.onPink} />
+          <View style={{ flex: 1 }}>
+            <AppText style={styles.primaryTitle} color={colors.onPink}>
+              {minutes} MIN DEBATE
+            </AppText>
+            <AppText variant="small" color={colors.onPink} style={{ opacity: 0.8, fontFamily: fonts.bodyMedium }}>
+              {d.label} · {d.rounds} rounds
+            </AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.onPink} />
+        </LinearGradient>
+      </Tappable>
+    );
+  }
+  return (
+    <Tappable onPress={go} accessibilityLabel={label} hapticStyle="press" style={styles.tile}>
+      <AppText style={styles.tileTitle}>{minutes} MIN</AppText>
+      <AppText variant="small" color={colors.textDim} style={{ fontFamily: fonts.bodyMedium }}>
+        {d.rounds} rounds
+      </AppText>
+      <AppText variant="small" color={colors.textMuted} style={{ fontSize: 11 }}>
+        {d.label}
+      </AppText>
+    </Tappable>
+  );
+}
+
 const styles = StyleSheet.create({
+  primary: { borderRadius: radius.pill },
+  primaryFill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 64, paddingHorizontal: space.xl, borderRadius: radius.pill },
+  primaryTitle: { fontFamily: fonts.bodySemi, fontSize: 17, letterSpacing: 1.2 },
+  durationRow: { flexDirection: 'row', gap: space.xs },
+  tile: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: space.sm, borderRadius: radius.lg, backgroundColor: 'rgba(255,77,166,0.06)', borderWidth: 1.5, borderColor: colors.lineStrong },
+  tileTitle: { fontFamily: fonts.bodySemi, fontSize: 16, letterSpacing: 1, color: colors.text },
   content: { paddingHorizontal: space.lg, paddingBottom: 120, gap: space.xl },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: space.xs },
   profile: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.line },
