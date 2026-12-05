@@ -38,7 +38,7 @@ Put your keys in `server/.env`. Never put them in the app's `.env`.
 ```
 OPENAI_API_KEY=sk-...           # debates, topics, scoring, voice
 TRUSTEDROUTER_API_KEY=sk-tr-... # optional alternative provider + failover
-CONTEXT_DEV_API_KEY=            # optional: Evidence Mode already works keyless
+CONTEXT_API_KEY=                # Context.dev key for Evidence Mode
 RUNWARE_API_KEY=                # only to (re)generate avatar art
 ```
 
@@ -84,44 +84,29 @@ Use the mouse to tap and scroll and the Mac keyboard to type. Press `⌘D` for t
 
 ## 4. Present on a physical iPhone without the Mac
 
-The judges require a physical iPhone, and the demo must not depend on your Mac. That takes two things:
+The judges require a physical iPhone, and the demo must not depend on your Mac. This is set up and working.
 
-### 4a. Deploy the backend (HTTPS)
+### 4a. Backend: hosted on Render (free plan)
 
-The repo includes a **Render** blueprint (`render.yaml`) and a **Dockerfile** (`server/Dockerfile`) for any container host.
+- Live at **https://pink-perspective-api.onrender.com** (health: `/health`). Deployed from `render.yaml`; every push to `main` redeploys.
+- API keys live only in Render → service → **Environment**: `OPENAI_API_KEY`, `CONTEXT_API_KEY`, `TRUSTEDROUTER_API_KEY`. Locally they live in `server/.env` (gitignored).
+- Check the whole flow against the hosted server: `npm run e2e -- https://pink-perspective-api.onrender.com`
+- The free plan sleeps after 15 minutes idle and takes about a minute to wake. **Open the app a minute before you present**; Home shows "Waking up the server…" meanwhile.
 
-1. Push this repo to GitHub.
-2. In Render, choose **New → Blueprint**, pick the repo, then add `OPENAI_API_KEY` (and optionally `TRUSTEDROUTER_API_KEY` and `CONTEXT_DEV_API_KEY`).
-3. Confirm `https://<your-service>.onrender.com/health` returns `"ok": true`.
+### 4b. Standalone app on the iPhone (free Apple ID)
 
-The free plan sleeps when idle. Open `/health` a minute before you present, or use the Starter plan.
-
-### 4b. Install a standalone build on the iPhone
-
-The app's JavaScript is embedded in the build, so no dev server is needed.
-
-**Option A: EAS internal (ad hoc) build.** Recommended. Needs a **paid Apple Developer account** ($99/yr).
+The app's JavaScript is embedded in a Release build, so it runs with no Mac, no Expo Go, on any Wi-Fi or cellular. Signing uses your free Personal Team (`ios.appleTeamId` in `app.json`).
 
 ```bash
-npx eas-cli@latest login
-npx eas-cli@latest init                                  # links an Expo project (adds projectId to app.json)
-npx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<your-service>.onrender.com --environment preview --visibility plaintext
-npx eas-cli@latest device:create                         # registers your iPhone (open the link on the phone)
-npx eas-cli@latest build --platform ios --profile preview
+# iPhone plugged in, unlocked, Developer Mode on (Settings → Privacy & Security)
+LANG=en_US.UTF-8 npx expo run:ios --device --configuration Release
 ```
 
-When the build finishes, open its install link or QR code on the iPhone. Then turn on **Settings → Privacy & Security → Developer Mode** and restart if iOS asks. Apple can take a while to process a newly registered device.
+First time only, trust the developer on the phone: **Settings → General → VPN & Device Management → your Apple ID → Trust**.
 
-**Option B: free Apple ID, local build.** Needs Xcode and a USB cable. Builds signed with a free account expire after 7 days.
+**Free Apple ID builds stop opening after 7 days.** Re-run the command above (about 2 minutes once built) within a week of judging.
 
-```bash
-echo "EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com" > .env
-npx expo run:ios --device --configuration Release
-```
-
-Afterwards, trust the developer on the phone under **Settings → General → VPN & Device Management**.
-
-**Option C: TestFlight.** Paid account. Use `eas build --profile production` and then `eas submit`. This is the most polished option, but Apple review adds lead time.
+**Paid Apple Developer account ($99/yr): not required.** It only adds builds that last a year (EAS internal/ad hoc: `npx eas-cli@latest build --platform ios --profile preview`) and TestFlight (`--profile production` + `eas submit`). `eas.json` already points both profiles at the hosted server.
 
 ## 5. Sponsor integrations
 
